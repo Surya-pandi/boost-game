@@ -1,0 +1,6 @@
+{
+  "name": "boost", "version": "1.0.0", "private": true, "type": "module",
+  "scripts": { "dev": "concurrently -k \"next dev\" \"tsx watch server/index.ts\"", "dev:web": "next dev", "dev:server": "tsx watch server/index.ts", "build": "next build", "start": "next start", "start:server": "tsx server/index.ts", "typecheck": "tsc --noEmit", "test": "tsx --test tests/*.test.ts", "test:e2e": "playwright test" },
+  "dependencies": { "next": "^16.5.1", "react": "^19.2.0", "react-dom": "^19.2.0", "socket.io": "^4.8.4", "socket.io-client": "^4.8.4", "framer-motion": "^12.0.0", "lucide-react": "^0.577.0", "@supabase/supabase-js": "^2.99.0", "dotenv": "^17.3.0" },
+  "devDependencies": { "typescript": "^5.9.3", "tsx": "^4.21.0", "@types/node": "^24.0.0", "@types/react": "^19.2.0", "@types/react-dom": "^19.2.0", "tailwindcss": "^4.2.0", "@tailwindcss/postcss": "^4.2.0", "concurrently": "^9.2.0", "@playwright/test": "^1.58.0" }
+}
