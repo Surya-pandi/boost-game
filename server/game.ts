@@ -49,19 +49,27 @@ export class Game {
     requireThat(room.phase === 'lobby' && room.players.filter(p => !p.isCpu).length === room.humanSlots && room.players.every(p => p.ready && (p.isCpu || p.socketId)), `All ${room.humanSlots} human players must join and be ready.`);
     room.phase = 'names'; room.sessionId = randomUUID(); room.warning = null;
   }
+  nameConflicts(room: Room, player: Player, names: unknown): number[] {
+    requireThat(room.phase === 'names', 'Names can only be checked before dealing.');
+    requireThat(Array.isArray(names) && names.length === 4 && names.every(n => typeof n === 'string' && n.length <= 32), 'Enter four names of up to 32 characters.');
+    const taken = new Set(room.players.filter(p => p.id !== player.id).flatMap(p => p.names ?? []).map(normalize));
+    return names.flatMap((name, index) => name.trim() && taken.has(normalize(name)) ? [index] : []);
+  }
   submit(room: Room, player: Player, names: unknown) {
     requireThat(!player.isCpu, 'CPU cards are entered by the server.');
     requireThat(room.phase === 'names' && !player.names, 'Your cards are already folded.');
     requireThat(Array.isArray(names) && names.length === 4 && names.every(n => typeof n === 'string' && n.trim().length > 0 && n.length <= 32), 'Enter four names, each 1–32 characters.');
+    const conflicts = this.nameConflicts(room, player, names);
+    requireThat(conflicts.length === 0, `Already taken: ${conflicts.map(i => `card ${i + 1}`).join(', ')}. Choose another word. Repeats on your own cards are allowed.`);
     player.names = [...names];
     const humans = room.players.filter(p => !p.isCpu);
     if (!humans.every(p => p.names)) return;
     const cpu = room.players.find(p => p.isCpu);
-    if (cpu) cpu.names = cpuNames(humans.flatMap(p => p.names!));
+    if (cpu) cpu.names = cpuNames(humans.flatMap(p => p.names!), room.category);
     const deck = room.players.flatMap(p => p.names!.map(name => ({ id: randomUUID(), name })));
     const counts = new Map<string, number>();
     deck.forEach(c => counts.set(normalize(c.name), (counts.get(normalize(c.name)) ?? 0) + 1));
-    if (![...counts.values()].some(n => n >= 4)) room.warning = 'No name occurs four times in this deck, so a win is impossible. The host can return everyone to the lobby to agree on shared names. Your entries have not been changed.';
+    if (![...counts.values()].some(n => n >= 4)) room.warning = 'No name occurs four times in this deck, so a win is impossible. The host can return everyone to the lobby so each player can choose four copies of their own word. Your entries have not been changed.';
     const hands = dealCards(deck, room.players.length, normalize);
     room.players.forEach((p, i) => { p.hand = hands[i]; });
     room.phase = 'dealing'; room.deadline = Date.now() + 3600;

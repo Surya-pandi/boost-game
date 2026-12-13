@@ -18,8 +18,10 @@ test('real Socket.IO clients join, keep hands private, reconnect, and play to a 
     assert.equal((await emit(b,'start_game')).ok,false);
     assert.equal((await emit(a,'reconnect_player',{code:created.code,token:joined.token})).ok,false);
     await emit(a,'player_ready',{ready:true});await emit(b,'player_ready',{ready:true});await emit(a,'start_game');
-    await emit(a,'submit_names',{names:['Mango','Mango','Mango','Pear']});
-    await emit(b,'submit_names',{names:['Pear','Pear','Pear','Mango']});
+    assert.ok((await emit(a,'submit_names',{names:['Mango','Mango','Mango','Mango']})).ok);
+    assert.equal((await emit(b,'submit_names',{names:[' mango ',' mango ',' mango ',' mango ']})).ok,false);
+    assert.deepEqual((await emit(b,'check_names',{names:['mango','Pear','','']})).conflicts,[0]);
+    assert.ok((await emit(b,'submit_names',{names:['Pear','Pear','Pear','Pear']})).ok);
     const room=server.game.rooms.get(created.code!)!;assert.equal(room.phase,'dealing');
     assert.equal(views.get(a)?.hand.length,0);assert.equal(views.get(b)?.hand.length,0);
     // Advance only the server clock deadline, keeping the production tick and transport.

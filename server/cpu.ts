@@ -3,17 +3,26 @@ import type { Card } from '../shared/types';
 
 const key = (name:string) => name.normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('en-US');
 
-// Use the submitted vocabulary without modifying a human's entries. Fill one
-// potential set when needed, then distribute the remaining CPU entries.
-export function cpuNames(humanNames:string[]): string[] {
-  const counts=new Map<string,{name:string;count:number}>();
-  for(const name of humanNames) { const normalized=key(name);const item=counts.get(normalized)??{name,count:0};item.count++;counts.set(normalized,item); }
-  const choices=[...counts.values()];
-  for(let i=choices.length-1;i>0;i--){const j=randomInt(i+1);[choices[i],choices[j]]=[choices[j],choices[i]];}
-  const target=[...choices].sort((a,b)=>b.count-a.count)[0];
-  const names=Array<string>(Math.max(0,4-target.count)).fill(target.name);
-  for(let i=0;names.length<4;i++) names.push(choices[i%choices.length].name);
-  return names;
+const vocabulary: Record<string, string[]> = {
+  Actor: ['Charlie Chaplin','Buster Keaton','Tom Hanks','Denzel Washington','Jackie Chan','Rajinikanth','Kamal Haasan','Vijay','Ajith'],
+  Actress: ['Audrey Hepburn','Meryl Streep','Viola Davis','Cate Blanchett','Sridevi','Revathi','Trisha','Nayanthara','Jyothika'],
+  Colour: ['Amber','Indigo','Violet','Coral','Teal','Magenta','Cyan','Crimson','Turquoise'],
+  Fruit: ['Mango','Apple','Pear','Banana','Guava','Peach','Plum','Kiwi','Papaya'],
+  Vegetable: ['Carrot','Potato','Onion','Cabbage','Spinach','Broccoli','Radish','Pumpkin','Beetroot'],
+  Animal: ['Tiger','Elephant','Giraffe','Panda','Zebra','Otter','Koala','Dolphin','Penguin'],
+  Sports: ['Cricket','Football','Tennis','Badminton','Hockey','Basketball','Volleyball','Swimming','Cycling'],
+  Movies: ['Toy Story','Finding Nemo','Up','Coco','Inside Out','WALL-E','Cars','Ratatouille','The Incredibles'],
+  Custom: ['Moonbeam','Starlight','Firefly','Thunder','Comet','Sunflower','Snowflake','Seashell','Rainbow'],
+};
+
+// Humans claim first. CPU contributes its own unused four-card set so its cards
+// obey the same word-ownership rule. Two humans can claim at most eight words.
+export function cpuNames(humanNames:string[], category = 'Custom'): string[] {
+  const taken=new Set(humanNames.map(key));
+  const available=(vocabulary[category] ?? vocabulary.Custom).filter(name=>!taken.has(key(name)));
+  let name=available.length ? available[randomInt(available.length)] : 'CPU choice';
+  for(let suffix=1;taken.has(key(name));suffix++) name=`CPU choice ${suffix}`;
+  return Array<string>(4).fill(name);
 }
 
 // Only this hand is available to the strategy: no opponent hands or future cards.

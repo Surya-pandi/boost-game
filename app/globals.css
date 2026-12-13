@@ -27,6 +27,9 @@
 .active-hand .hand-title{color:var(--amber)}.active-hand .hand-title>span:last-child{color:var(--amber);font-weight:700;font-size:12px}
 @media(max-width:760px){.active-hand .hand-title>span:last-child{font-size:10px}}
 .toast{left:16px;right:16px;margin-inline:auto;transform:none;overflow-wrap:anywhere}
+.entry-paper.word-taken{outline:3px solid #d66a42;outline-offset:3px}
+.card-conflict{position:absolute;bottom:34px;left:8px;right:8px;text-align:center;color:#8a2c17;font-size:10px;font-weight:700;line-height:1.3}
+@media(max-width:760px){.card-conflict{font-size:9px;bottom:28px}}
 .hero-copy,.hero-art{min-width:0}
 @media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}.hero-art{width:100%;max-width:440px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.hero-card{transform:rotate(-10deg)!important}.confetti{display:none}}

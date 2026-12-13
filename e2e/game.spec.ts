@@ -69,7 +69,7 @@ test('two independent browsers create, join, fold, exchange, and reject an inval
   await guest.getByRole('button',{name:'Leave',exact:true}).click();await expect(host.getByRole('heading',{name:'Gather your people.'})).toBeVisible();
   await a.close();await b.close();
 });
-test('a valid four-card hand wins and the host can replay', async ({browser}) => {
+test('taken words are rejected and saved names return when the host restarts', async ({browser}) => {
   const contexts=await Promise.all([browser.newContext(),browser.newContext()]);
   const [host,guest]=await Promise.all(contexts.map(c=>c.newPage()));
   await host.goto('/');await host.getByRole('button',{name:'Create a room',exact:true}).click();await host.getByLabel('Your display name').fill('Mango fan');
@@ -79,18 +79,23 @@ test('a valid four-card hand wins and the host can replay', async ({browser}) =>
   await expect(guest.getByRole('button',{name:'Join the table'})).toBeEnabled();await guest.getByRole('button',{name:'Join the table'}).click();
   await host.getByRole('button',{name:'30s',exact:true}).click();
   await host.getByRole('button',{name:'I’m ready'}).click();await guest.getByRole('button',{name:'I’m ready'}).click();await host.getByRole('button',{name:'Let’s play'}).click();
-  for(const p of [host,guest]){for(let i=1;i<=4;i++)await p.getByLabel(`Card ${i} name`).fill('Mango');await p.getByRole('button',{name:'Fold my cards'}).click();}
-  await expect(host.getByRole('button',{name:'BOOST!',exact:true})).toBeVisible({timeout:12000});await host.getByRole('button',{name:'BOOST!',exact:true}).click();
-  await expect(host.getByRole('heading',{name:'Mango fan takes the table.'})).toBeVisible();await expect(guest.getByRole('heading',{name:'Mango fan takes the table.'})).toBeVisible();
-  await expect(host.locator('.winning-cards .paper')).toHaveCount(4);
-  await host.getByRole('button',{name:'Play again',exact:true}).click();await expect(guest.getByRole('heading',{name:'Gather your people.'})).toBeVisible();
+  for(let i=1;i<=4;i++) await host.getByLabel(`Card ${i} name`).fill('Mango');
+  for(let i=1;i<=4;i++) await guest.getByLabel(`Card ${i} name`).fill(' mango ');
+  await host.getByRole('button',{name:'Fold my cards'}).click();
+  await expect(guest.getByText('Already taken - choose another word',{exact:true})).toHaveCount(4);
+  await expect(guest.getByRole('button',{name:'Fold my cards'})).toBeDisabled();
+  await expect(guest.getByLabel('Card 1 name')).toHaveAttribute('aria-invalid','true');
+  for(let i=1;i<=4;i++) await guest.getByLabel(`Card ${i} name`).fill('Pear');
+  await expect(guest.getByText('Already taken - choose another word',{exact:true})).toHaveCount(0);
+  await expect(guest.getByRole('button',{name:'Fold my cards'})).toBeEnabled();
+  await host.getByRole('button',{name:'Back to lobby',exact:true}).click();
   await host.getByRole('button',{name:'I’m ready'}).click();await guest.getByRole('button',{name:'I’m ready'}).click();await host.getByRole('button',{name:'Let’s play'}).click();
-  for(const p of [host,guest]) for(let i=1;i<=4;i++) await expect(p.getByLabel(`Card ${i} name`)).toHaveValue('Mango');
-  await host.getByLabel('Card 1 name').fill('  Pear  ');
+  for(let i=1;i<=4;i++) { await expect(host.getByLabel(`Card ${i} name`)).toHaveValue('Mango');await expect(guest.getByLabel(`Card ${i} name`)).toHaveValue('Pear'); }
+  await host.getByLabel('Card 1 name').fill('  Plum  ');
   await host.reload();
-  await expect(host.getByLabel('Card 1 name')).toHaveValue('  Pear  ');
+  await expect(host.getByLabel('Card 1 name')).toHaveValue('  Plum  ');
   await expect(host.getByLabel('Card 2 name')).toHaveValue('Mango');
-  await expect(guest.getByLabel('Card 1 name')).toHaveValue('Mango');
+  await expect(guest.getByLabel('Card 1 name')).toHaveValue('Pear');
   await expect(host.getByRole('button',{name:'Fold my cards'})).toBeEnabled();
   await Promise.all(contexts.map(c=>c.close()));
 });

@@ -51,6 +51,7 @@ export function createGameServer(origins = ['http://localhost:3000']) {
     action('room_settings', (r, p, d) => game.settings(r, p, d));
     action('player_ready', (r, p, d) => game.ready(r, p, d.ready));
     action('start_game', (r, p) => game.start(r, p));
+    bind('check_names', data => { const {room, player} = current(); return {ok:true, conflicts:game.nameConflicts(room, player, data.names)}; });
     action('submit_names', (r, p, d) => game.submit(r, p, d.names));
     action('select_card', (r, p, d) => game.select(r, p, d.cardId, d.round));
     action('confirm_card', (r, p, d) => game.confirm(r, p, d.round));
