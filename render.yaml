@@ -1,0 +1,17 @@
+# Deploy this repository as a Render Blueprint for the Socket.IO backend.
+# One process owns all live rooms. Do not increase numInstances.
+services:
+  - type: web
+    name: boost-game-server
+    runtime: docker
+    plan: starter
+    numInstances: 1
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3001
+      - key: ALLOWED_ORIGINS
+        value: https://boost-game-lyart.vercel.app

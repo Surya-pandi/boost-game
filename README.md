@@ -88,6 +88,20 @@ The frontend and persistent socket backend need separate hosting. Do not run thi
 3. Deploy, then ensure its exact public origin appears in backend `ALLOWED_ORIGINS`. Add preview origins individually when testing previews; the backend intentionally rejects unknown browser origins.
 4. Test room creation and joining from two physical devices over HTTPS. Confirm websocket connectivity, PWA install availability, and reconnect behavior.
 
+### Fix “Connecting to the game server…” on the deployed site
+
+The deployment at `https://boost-game-lyart.vercel.app` was verified to request `http://localhost:3001/socket.io/`. That address points to each visitor's own computer. Supabase credentials do not provide a Socket.IO endpoint.
+
+1. Deploy the backend from this same repository to a persistent Node host. The included `render.yaml` can be imported as a Render Blueprint; it selects one paid Starter instance and allows your current Vercel origin. Review the plan before creating the service. Alternatively, use the Dockerfile on your existing Node host.
+2. Open the backend's public HTTPS `/health` URL and confirm it returns `status: ok`.
+3. In **Vercel → Project → Settings → Environment Variables**, change `NEXT_PUBLIC_SOCKET_URL` from `http://localhost:3001` to the actual backend HTTPS origin (without `/health` or `/socket.io`). Apply it to Production.
+4. **Redeploy the frontend.** Next.js embeds `NEXT_PUBLIC_` values at build time, so an environment-variable change alone cannot update an existing deployment.
+5. Create a room and join from another browser or device. If the connection is still blocked, verify backend `ALLOWED_ORIGINS` is exactly `https://boost-game-lyart.vercel.app`.
+
+Keep local development values in `.env.local`; editing that file does not update Vercel's environment settings. Do not copy Supabase service-role credentials into frontend public variables.
+
+Blueprint reference: [Render Blueprint specification](https://render.com/docs/blueprint-spec).
+
 Alternatively run `npm run build`, `npm start`, and `npm run start:server` as two supervised processes behind an HTTPS reverse proxy.
 
 Deployment and hosted Supabase validation require your hosting account, project, and secrets. This workspace contains the source and configuration; it does not create those external resources automatically.
