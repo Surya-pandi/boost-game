@@ -34,12 +34,18 @@ test('real Socket.IO clients join, keep hands private, reconnect, and play to a 
     assert.equal((await emit(replacement,'reconnect_player',{code:created.code,token:'forged'})).ok,false);
     assert.ok((await emit(replacement,'reconnect_player',{code:created.code,token:created.token})).ok);
     assert.equal(views.get(replacement)?.selfId,aView.selfId);assert.deepEqual(views.get(replacement)?.hand,aView.hand);
-    room.players[0].hand=['Mango','Mango','Mango','Pear'].map((name,i)=>({id:`a${i}`,name}));
-    room.players[1].hand=['Pear','Pear','Pear','Mango'].map((name,i)=>({id:`b${i}`,name}));
+    room.players[0].hand=['Mango','X','Y','Z'].map((name,i)=>({id:`a${i}`,name}));
+    room.players[1].hand=['Mango','Mango','Mango','Pear'].map((name,i)=>({id:`b${i}`,name}));
     assert.equal((await emit(replacement,'boost_attempt')).ok,false);
-    await emit(replacement,'select_card',{cardId:'a3',round:1});await emit(b,'select_card',{cardId:'b3',round:1});
-    await emit(replacement,'confirm_card',{round:1});await emit(b,'confirm_card',{round:1});
-    assert.equal(views.get(b)?.phase,'won');assert.equal(views.get(b)?.winner?.name,'Ada');
+    await emit(replacement,'select_card',{cardId:'a0',round:1});
+    assert.equal((await emit(b,'select_card',{cardId:'b3',round:1})).ok,false);
+    const received = new Promise<void>(resolve => b.once('room_state', () => resolve()));
+    await emit(replacement,'confirm_card',{round:1}); await received;
+    assert.equal(views.get(b)?.hand.length,5); assert.equal(views.get(b)?.receivedCardId,'a0');
+    assert.equal(views.get(replacement)?.hand.length,3);
+    assert.equal((await emit(b,'boost_attempt')).ok,false);
+    await emit(b,'select_card',{cardId:'b3',round:2});await emit(b,'confirm_card',{round:2});
+    assert.equal(views.get(b)?.phase,'won');assert.equal(views.get(b)?.winner?.name,'Bea');
     assert.equal((await emit(b,'boost_attempt')).ok,false);
     await emit(replacement,'return_lobby');assert.equal(views.get(replacement)?.hand.length,0);
   } finally { sockets.forEach(s=>s.disconnect());await server.close(); }

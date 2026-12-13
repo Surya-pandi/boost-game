@@ -1,10 +1,18 @@
 'use client';
 let context: AudioContext | null = null;
 let music: ReturnType<typeof setInterval> | null = null;
+function audioContext(): AudioContext | null {
+  try {
+    if (typeof AudioContext === 'undefined') return null;
+    context ??= new AudioContext();
+    void context.resume().catch(() => {});
+    return context;
+  } catch { return null; }
+}
 export function tone(kind: 'paper' | 'tick' | 'win' | 'click', volume: number) {
   if (!volume) return;
-  context ??= new AudioContext(); void context.resume();
-  const ctx = context;
+  const ctx = audioContext();
+  if (!ctx) return;
   if (kind === 'paper') {
     const buffer = ctx.createBuffer(1, ctx.sampleRate * .25, ctx.sampleRate);
     const channel = buffer.getChannelData(0);
@@ -18,8 +26,8 @@ export function tone(kind: 'paper' | 'tick' | 'win' | 'click', volume: number) {
 }
 export function setMusic(enabled: boolean, volume: number) {
   if (music) clearInterval(music); music = null;
-  if (!enabled) return;
+  if (!enabled || !volume || !audioContext()) return;
   let index = 0;
-  const play = () => { context ??= new AudioContext(); void context.resume(); const osc = context.createOscillator(); const gain = context.createGain(); osc.frequency.value = [130.81, 164.81, 196, 164.81, 146.83, 174.61, 220, 174.61][index++ % 8]; gain.gain.setValueAtTime(.001, context.currentTime); gain.gain.exponentialRampToValueAtTime(Math.max(.001, volume * .035), context.currentTime + .2); gain.gain.exponentialRampToValueAtTime(.001, context.currentTime + 1.4); osc.connect(gain).connect(context.destination); osc.start(); osc.stop(context.currentTime + 1.5); };
+  const play = () => { const context = audioContext(); if (!context) return; const osc = context.createOscillator(); const gain = context.createGain(); osc.frequency.value = [130.81, 164.81, 196, 164.81, 146.83, 174.61, 220, 174.61][index++ % 8]; gain.gain.setValueAtTime(.001, context.currentTime); gain.gain.exponentialRampToValueAtTime(Math.max(.001, volume * .035), context.currentTime + .2); gain.gain.exponentialRampToValueAtTime(.001, context.currentTime + 1.4); osc.connect(gain).connect(context.destination); osc.start(); osc.stop(context.currentTime + 1.5); };
   play(); music = setInterval(play, 850);
 }

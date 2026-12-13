@@ -1,6 +1,6 @@
 # BOOST
 
-A real multiplayer folded-paper party game for 2–8 friends. Next.js + TypeScript + Tailwind CSS + Framer Motion on the web; a separate Node.js/Socket.IO process owns the game. No bots or simulated players.
+A real multiplayer folded-paper party game for 2–8 friends. Next.js + TypeScript + Tailwind CSS + Framer Motion on the web; a separate Node.js/Socket.IO process owns the game. Two-human rooms include one explicitly labeled, server-controlled CPU opponent. Rooms for three to eight humans have no CPU.
 
 ## Run locally
 
@@ -17,20 +17,25 @@ For another device on your LAN, set `ALLOWED_ORIGINS=http://localhost:3000,http:
 
 ## Play
 
-1. Create a room, invite friends, and choose a category and 5–30 second timer. Everyone, including the host, marks themselves ready.
+1. Choose 2 to 8 **human players** when creating the room. The room reserves exactly that many human seats, and all must join and mark themselves ready. Two-human rooms automatically include a third player named **CPU**; larger rooms are human-only. Invite friends and choose a category and 5-30 second timer.
 2. The host starts. Each person privately enters four names, exactly as they want them printed. Duplicate names are allowed. Agree on some shared names beforehand: four copies of a name must exist across the deck for a win to be possible.
-3. Names remain unmodified. The server shuffles all 4 × player-count cards and deals four per player.
-4. Each turn, select one card and confirm. All selected cards move simultaneously to the next clockwise seat when everyone confirms or the server deadline expires. On timeout, an unconfirmed selection is used; without a selection, a cryptographically random card is chosen.
-5. Four matching names win. BOOST claims are verified by the server; automatic detection runs after each exchange. An initially dealt matching hand can be claimed with BOOST. Comparison uses Unicode NFKC, case folding, trimmed edges, and collapsed whitespace; printed text never changes.
+   Card-name drafts are saved as you type in this browser, separately for each display name and category. Replays and page reloads prefill them, including your original spelling and whitespace. You can edit them and must still confirm before they enter the deck. Storage is local to the browser/device, not synced through Supabase; clearing browser data removes saved names.
+3. Names remain unmodified. The server spreads matching names across four-card hands, giving everyone four distinct names whenever possible. Otherwise it minimizes the largest matching group in any starting hand, then minimizes unnecessary duplicate copies across the table. With four copies of each name, two players start with two pairs each; three players start with one pair and two singles each; four to eight players start with four distinct names each. Other decks use the hardest feasible spread without changing any card. Group order, seat order, and hand order are randomized. Once dealt, cards move only through player passes; difficulty does not secretly alter hands during play.
+4. Take turns clockwise. The first seat passes one of its four cards and holds three until the card comes around. The next player receives a fifth card, sees it marked **Just received**, then chooses any one of the five to pass. After passing, that player holds four again. Only the active player can select or confirm, and each pass gives the next player a fresh server-controlled timer. A turn number rejects stale or duplicate passes. On timeout, the selected card passes; without a selection, a random card from the current hand passes.
+5. Exactly four matching names win. A player holding five cards must pass the extra card first. BOOST claims are verified on the server, and automatic detection runs after every pass. The sender is checked before the recipient. Comparison uses Unicode NFKC, case folding, trimmed edges, and collapsed whitespace; printed text never changes.
 6. After victory, the host returns everyone to the lobby for a new game.
 
-An unwinnable deck displays an explicit warning and can be reset by the host. The game never silently substitutes entered names. For simultaneous winning hands, the earliest clockwise seat wins the tie, ensuring exactly one winner. These edge-case behaviors are visible in the rulebook.
+An unwinnable deck displays an explicit warning and can be reset by the host. The game never silently substitutes entered names. If both sender and recipient complete a four-card match on the same pass, the sender wins the tie, ensuring exactly one winner. These edge-case behaviors are visible in the rulebook.
+
+The CPU contributes four card names using the human-submitted vocabulary, without replacing or editing any human entries. It completes at least one possible matching set if needed, then spreads its remaining entries across that vocabulary. It receives a normal private hand and waits about 1.4 seconds on its turn before passing. Its strategy retains the strongest matching set using only its own hand, with random tie-breaking. It can win under the same rules. This adds an opponent and another stop in the passing cycle; it does not guarantee a minimum game length. CPU is ready automatically, resets on replay, and never becomes room host.
+
+The active player has a bright table marker and a persistent turn banner. Each turn announces who is playing; your hand highlights when it unlocks, and the prompt identifies who receives your pass.
 
 ## Architecture and security
 
-- `server/game.ts`: authoritative state machine, ownership, shuffled deck, atomic exchanges, timeout and win handling. Crypto-generated room codes, card IDs, and 256-bit reconnect tokens.
+- `server/game.ts`: authoritative state machine, ownership, constrained starting deal, sequential clockwise passes, timeout and win handling. Crypto-generated room codes, card IDs, and 256-bit reconnect tokens.
 - `server/index.ts`: Socket.IO transport. Every request validates membership and socket identity. Selection and confirmation include the turn number to reject stale messages. Requests have payload and per-socket rate limits.
-- `shared/types.ts`: public view schema. Each socket receives only its own hand. Other players expose presence and progress only. The winning hand is revealed after the game ends.
+- `shared/types.ts`: public view schema. Each socket receives only its own hand and received-card marker. Other players expose presence, progress, and card count only. The winning hand is revealed after the game ends.
 - `app/page.tsx`, `app/globals.css`: responsive lobby, name entry, paper effects, table, victory, and accessible dialogs.
 - `lib/sound.ts`: locally synthesized paper/game effects and optional ambient music. No third-party sound assets or tracking.
 - `server/persistence.ts`: optional Supabase match-history writes. Storage failures do not block gameplay.
@@ -38,7 +43,7 @@ An unwinnable deck displays an explicit warning and can be reset by the host. Th
 
 The implementation uses `room_state` snapshots to distribute authoritative state instead of separate card/timer events. Clients interpolate the displayed countdown from the server timestamp; only the server expires turns. Deadline transitions are checked every 100ms.
 
-Disconnected players keep their seat for two minutes and receive automatic passes. A valid reconnect token restores their hand. Explicit leave or expiry during a game returns the room to the lobby, preventing missing cards or changed seat counts mid-game. If the host leaves, the first connected remaining player becomes host. Empty rooms are deleted.
+Disconnected players keep their seat for two minutes and receive automatic passes on their turn. A valid reconnect token restores their hand. Explicit leave or expiry during a game returns the room to the lobby, preventing missing cards or changed seat counts mid-game. If the host leaves, the first connected remaining player becomes host. Empty rooms are deleted.
 
 Game state lives in memory in **one Node process**. A backend restart ends active rooms; Supabase metadata is not a game-state recovery store. Do not horizontally scale this backend without implementing shared authoritative state, a distributed room owner, and a Socket.IO adapter. Optional account login is not implemented; all players use guest sessions.
 
@@ -68,7 +73,7 @@ npm run test:e2e
 npm run build
 ```
 
-Engine tests cover all room sizes, exact name preservation, impossible decks, ownership and stale-turn checks, timeouts, conservation of cards, private views, server-side wins, single-winner ties, and departures. Integration tests use actual Socket.IO clients and bearer-token reconnection. Playwright exercises independent browser contexts through room creation, joining, folding, exchanging, invalid BOOST, reload/rejoin, and leaving, plus mobile overflow and dialog keyboard behavior.
+Engine tests cover all room sizes, exact name preservation, impossible decks, ownership and stale-turn checks, timeouts, conservation of cards, five-card receipt, active-seat enforcement, constrained starting deals, private views, server-side wins, single-winner ties, and departures. Integration tests use actual Socket.IO clients and bearer-token reconnection. Playwright exercises independent browser contexts through room creation, joining, folding, exchanging, invalid BOOST, reload/rejoin, and leaving, plus mobile overflow and dialog keyboard behavior.
 
 ## Deployment
 

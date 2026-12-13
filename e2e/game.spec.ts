@@ -1,4 +1,31 @@
 import { test, expect } from '@playwright/test';
+test('room creation honors the selected human-player count', async ({page})=>{
+  await page.goto('/');await page.getByRole('button',{name:'Create a room',exact:true}).click();
+  await page.getByLabel('Your display name').fill('Three friends');
+  await page.getByLabel('How many human players?').selectOption('3');
+  await expect(page.getByRole('button',{name:'Create my room'})).toBeEnabled();await page.getByRole('button',{name:'Create my room'}).click();
+  await expect(page.getByRole('heading',{name:/At the table/})).toContainText('1/3 friends');
+  await expect(page.getByText('CPU ready',{exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'I’m ready'}).click();
+  await expect(page.getByRole('button',{name:'Let’s play'})).toBeDisabled();
+  await expect(page.getByText('Waiting for 2 more human player(s).',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Leave',exact:true}).click();
+});
+test('blocked browser storage and unavailable audio do not prevent joining a table', async ({page}) => {
+  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.addInitScript(()=>{
+    for(const method of ['getItem','setItem','removeItem']) Object.defineProperty(Storage.prototype,method,{value:()=>{throw new DOMException('Storage blocked','SecurityError');},configurable:true});
+    Object.defineProperty(window,'AudioContext',{value:undefined,configurable:true});
+  });
+  await page.goto('/');await page.getByRole('button',{name:'Create a room',exact:true}).click();
+  await page.getByLabel('Your display name').fill('Private browser');
+  await expect(page.getByRole('button',{name:'Create my room'})).toBeEnabled();
+  await page.getByRole('button',{name:'Create my room'}).click();
+  await expect(page.getByRole('heading',{name:'Gather your people.'})).toBeVisible();
+  await page.getByRole('button',{name:'Leave',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'A little paper. A lot of chaos.'})).toBeVisible();
+  expect(errors).toEqual([]);
+});
 test('two independent browsers create, join, fold, exchange, and reject an invalid BOOST', async ({browser}) => {
   const a=await browser.newContext(),b=await browser.newContext({viewport:{width:390,height:844}});const host=await a.newPage(),guest=await b.newPage();
   await host.goto('/');await host.getByRole('button',{name:'Create a room',exact:true}).click();
@@ -9,18 +36,35 @@ test('two independent browsers create, join, fold, exchange, and reject an inval
   await guest.goto('/');await guest.getByRole('button',{name:'Join a room',exact:true}).click();await guest.getByLabel('Your display name').fill('Bea');await guest.getByLabel('Room code').fill(code);
   await expect(guest.getByRole('button',{name:'Join the table'})).toBeEnabled();await guest.getByRole('button',{name:'Join the table'}).click();
   await expect(host.getByText('Bea',{exact:true})).toBeVisible();
+  await host.getByRole('button',{name:'30s',exact:true}).click();
   await host.getByRole('button',{name:'I’m ready'}).click();await guest.getByRole('button',{name:'I’m ready'}).click();await host.getByRole('button',{name:'Let’s play'}).click();
   for(let i=0;i<4;i++){await host.getByLabel(`Card ${i+1} name`).fill(`Host ${i}`);await guest.getByLabel(`Card ${i+1} name`).fill(`Guest ${i}`);}
   await host.getByRole('button',{name:'Fold my cards'}).click();await guest.getByRole('button',{name:'Fold my cards'}).click();
   await expect(host.getByRole('heading',{name:'Keep your cool.'})).toBeVisible({timeout:12000});
-  await expect(host.getByText(/No name occurs four times/)).toBeVisible();
+  await expect(host.locator('.turn-banner')).toContainText('YOUR TURN');
+  await expect(guest.locator('.turn-banner')).toContainText('Ada IS PLAYING');
+  await expect(host.getByText('CPU (NPC)',{exact:true})).toBeVisible();
   await host.getByRole('button',{name:'BOOST!',exact:true}).click();await expect(host.locator('.error-toast')).toContainText('Not quite!');
   const hostCards=host.locator('.hand-card'),guestCards=guest.locator('.hand-card');
   await expect(hostCards).toHaveCount(4);await expect(guestCards).toHaveCount(4);
   expect(await guest.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await guest.screenshot({path:'test-results/mobile-game.png',fullPage:true});
-  await hostCards.first().click();await guestCards.first().click();await host.getByRole('button',{name:'Confirm pass'}).click();await guest.getByRole('button',{name:'Confirm pass'}).click();
-  await expect(host.locator('.round-label strong')).toHaveText('02');
+  await expect(guestCards.first()).toBeDisabled();
+  const passedName=await hostCards.first().locator('.paper-name').innerText();
+  await hostCards.first().click();await host.getByRole('button',{name:'Confirm pass'}).click();
+  await expect(guest.getByText('Card received! Choose one of your five',{exact:true})).toBeVisible();
+  await expect(guestCards).toHaveCount(5);await expect(hostCards).toHaveCount(3);
+  const notification=await guest.locator('.toast').boundingBox();
+  expect(notification).not.toBeNull();expect(notification!.x).toBeGreaterThanOrEqual(0);
+  expect(notification!.x+notification!.width).toBeLessThanOrEqual(390);
+  await expect(guest.locator('.just-received .paper-name')).toHaveText(passedName);
+  await guest.screenshot({path:'test-results/mobile-five-cards.png',fullPage:true});
+  expect(await guest.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await guest.locator('.just-received').click();await guest.getByRole('button',{name:'Confirm pass'}).click();
+  await expect(host.locator('.turn-banner')).toContainText('CPU IS PLAYING');
+  await expect(host.locator('.round-label strong')).toHaveText('04',{timeout:8000});
+  await expect(host.locator('.turn-banner')).toContainText('YOUR TURN');
+  await expect(guestCards).toHaveCount(4);
   await host.reload();await expect(host.getByRole('heading',{name:'Keep your cool.'})).toBeVisible();await expect(host.locator('.hand-card')).toHaveCount(4);
   await guest.getByRole('button',{name:'Leave',exact:true}).click();await expect(host.getByRole('heading',{name:'Gather your people.'})).toBeVisible();
   await a.close();await b.close();
@@ -33,12 +77,21 @@ test('a valid four-card hand wins and the host can replay', async ({browser}) =>
   const code=(await host.getByRole('button',{name:'Copy room invite'}).innerText()).trim();
   await guest.goto(`/?room=${code}`);await guest.getByLabel('Your display name').fill('Mango rival');
   await expect(guest.getByRole('button',{name:'Join the table'})).toBeEnabled();await guest.getByRole('button',{name:'Join the table'}).click();
+  await host.getByRole('button',{name:'30s',exact:true}).click();
   await host.getByRole('button',{name:'I’m ready'}).click();await guest.getByRole('button',{name:'I’m ready'}).click();await host.getByRole('button',{name:'Let’s play'}).click();
   for(const p of [host,guest]){for(let i=1;i<=4;i++)await p.getByLabel(`Card ${i} name`).fill('Mango');await p.getByRole('button',{name:'Fold my cards'}).click();}
   await expect(host.getByRole('button',{name:'BOOST!',exact:true})).toBeVisible({timeout:12000});await host.getByRole('button',{name:'BOOST!',exact:true}).click();
   await expect(host.getByRole('heading',{name:'Mango fan takes the table.'})).toBeVisible();await expect(guest.getByRole('heading',{name:'Mango fan takes the table.'})).toBeVisible();
   await expect(host.locator('.winning-cards .paper')).toHaveCount(4);
   await host.getByRole('button',{name:'Play again',exact:true}).click();await expect(guest.getByRole('heading',{name:'Gather your people.'})).toBeVisible();
+  await host.getByRole('button',{name:'I’m ready'}).click();await guest.getByRole('button',{name:'I’m ready'}).click();await host.getByRole('button',{name:'Let’s play'}).click();
+  for(const p of [host,guest]) for(let i=1;i<=4;i++) await expect(p.getByLabel(`Card ${i} name`)).toHaveValue('Mango');
+  await host.getByLabel('Card 1 name').fill('  Pear  ');
+  await host.reload();
+  await expect(host.getByLabel('Card 1 name')).toHaveValue('  Pear  ');
+  await expect(host.getByLabel('Card 2 name')).toHaveValue('Mango');
+  await expect(guest.getByLabel('Card 1 name')).toHaveValue('Mango');
+  await expect(host.getByRole('button',{name:'Fold my cards'})).toBeEnabled();
   await Promise.all(contexts.map(c=>c.close()));
 });
 test('mobile layout stays within viewport and dialogs support keyboard dismissal', async ({page}) => {

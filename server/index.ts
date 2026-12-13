@@ -36,12 +36,12 @@ export function createGameServer(origins = ['http://localhost:3000']) {
       publish(result.room); return { ok: true, token: result.player.token, code: result.room.code };
     };
     const requireUnjoined = () => { if (socket.data.code && game.rooms.get(socket.data.code)?.players.some(p => p.socketId === socket.id)) throw new GameError('Leave your current room first.'); };
-    bind('create_room', data => { requireUnjoined(); return attach(game.create(data.name, socket.id)); });
+    bind('create_room', data => { requireUnjoined(); return attach(game.create(data.name, socket.id, data.humanSlots)); });
     bind('join_room', data => { requireUnjoined(); return attach(game.join(data.code, data.name, socket.id)); });
     bind('reconnect_player', data => {
       requireUnjoined();
       const room = typeof data.code === 'string' ? game.rooms.get(data.code) : undefined;
-      const player = room?.players.find(p => typeof data.token === 'string' && p.token === data.token);
+      const player = room?.players.find(p => !p.isCpu && typeof data.token === 'string' && p.token === data.token);
       if (!room || !player) throw new GameError('Your previous room has expired. Create or join a new table.');
       if (player.socketId && player.socketId !== socket.id) { const old = io.sockets.sockets.get(player.socketId); if (old) { old.data.code = null; old.emit('session_replaced'); old.disconnect(true); } }
       player.socketId = socket.id; player.disconnectedAt = null; return attach({ room, player });

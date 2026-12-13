@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { Game, matches, normalize } from '../server/game';
 
 function table(count = 2) {
-  const game = new Game(); const { room, player } = game.create('Player 1', 'socket-1');
+  const game = new Game(); const { room, player } = game.create('Player 1', 'socket-1', count);
   for (let i = 2; i <= count; i++) game.join(room.code, `Player ${i}`, `socket-${i}`);
   room.players.forEach(p => game.ready(room, p, true)); game.start(room, player);
-  room.players.forEach((p,i) => game.submit(room, p, Array(4).fill(`Name ${i}`)));
+  room.players.filter(p=>!p.isCpu).forEach((p,i) => game.submit(room, p, Array(4).fill(`Name ${i}`)));
   game.tick(room.deadline! + 1);
   return { game, room, player };
 }
@@ -22,30 +22,36 @@ test('rooms require unique names, two ready players, and host authority', () => 
   game.ready(room,other,true); game.start(room,player); assert.equal(room.phase,'names');
 });
 test('maximum room size is eight and a running room rejects joins', () => {
-  const game = new Game(); const {room} = game.create('P0','0');
+  const game = new Game(); const {room} = game.create('P0','0',8);
   for(let i=1;i<8;i++) game.join(room.code,`P${i}`,`${i}`);
   assert.throws(() => game.join(room.code,'P8','8'));
   const running = table(); assert.throws(() => running.game.join(running.room.code,'Late','late'));
 });
 test('entries remain exact and a deck without four matches warns instead of replacing names', () => {
-  const game = new Game(); const {room,player} = game.create('A','a'); const other = game.join(room.code,'B','b').player;
+  const game = new Game(); const {room,player} = game.create('A','a',3); const other = game.join(room.code,'B','b').player; const third=game.join(room.code,'C','c').player;
   room.players.forEach(p => game.ready(room,p,true)); game.start(room,player);
   const names = ['  Mango  ', 'pear', 'apple', 'plum']; game.submit(room,player,names);
   assert.deepEqual(player.names,names); assert.throws(() => game.submit(room,player,names));
-  game.submit(room,other,['A','B','C','D']); assert.match(room.warning!,/win is impossible/);
-  assert.deepEqual(room.players.flatMap(p=>p.hand.map(c=>c.name)).sort(),[...names,'A','B','C','D'].sort());
+  game.submit(room,other,['A','B','C','D']); game.submit(room,third,['E','F','G','H']); assert.match(room.warning!,/win is impossible/);
+  assert.deepEqual(room.players.flatMap(p=>p.hand.map(c=>c.name)).sort(),[...names,'A','B','C','D','E','F','G','H'].sort());
 });
-for(const count of [2,3,4,5,6,7,8]) test(`${count} players exchange atomically clockwise without losing or duplicating cards`, () => {
+for(const count of [2,3,4,5,6,7,8]) test(`${count} players receive before deciding and preserve every card`, () => {
   const {game,room} = table(count);
   room.players.forEach((p,i)=>{ p.hand = [0,1,2,3].map(n=>({id:`${i}-${n}`,name:`name-${i}-${n}`})); });
-  const before = room.players.map(p=>p.hand.map(c=>c.id)); const allIds = before.flat().sort();
-  room.players.forEach(p => game.select(room,p,p.hand[0].id,room.round));
-  room.players.slice(0,-1).forEach(p => game.confirm(room,p,room.round));
-  assert.deepEqual(room.players.map(p=>p.hand.map(c=>c.id)),before);
-  game.confirm(room,room.players.at(-1)!,room.round);
-  assert.equal(room.round,2);
-  room.players.forEach((p,i)=>{ assert.equal(p.hand.length,4); assert.ok(p.hand.some(c=>c.id === before[(i-1+count)%count][0])); assert.equal(p.confirmed,false); });
-  assert.deepEqual(room.players.flatMap(p=>p.hand.map(c=>c.id)).sort(),allIds);
+  const allIds = room.players.flatMap(p=>p.hand.map(c=>c.id)).sort();
+  for (let step=0;step<room.players.length*3;step++) {
+    const active=room.players[room.activeSeat], next=room.players[(room.activeSeat+1)%room.players.length];
+    const chosen=active.hand.at(-1)!;
+    assert.throws(()=>game.select(room,next,next.hand[0].id,room.round),/Wait until/);
+    const turn=room.round;
+    game.select(room,active,chosen.id,turn); game.confirm(room,active,turn);
+    assert.ok(next.hand.some(c=>c.id===chosen.id)); assert.equal(next.receivedCardId,chosen.id);
+    assert.equal(room.players[room.activeSeat].id,next.id);
+    assert.equal(next.hand.length,room.activeSeat===0 ? 4 : 5);
+    assert.equal(active.hand.length,active===room.players[0] ? 3 : 4);
+    assert.throws(()=>game.confirm(room,active,turn));
+    assert.deepEqual(room.players.flatMap(p=>p.hand.map(c=>c.id)).sort(),allIds);
+  }
 });
 test('timeout uses selected cards and randomly passes when unselected', () => {
   const {game,room} = table(3);
@@ -54,12 +60,17 @@ test('timeout uses selected cards and randomly passes when unselected', () => {
   assert.ok(room.players[1].hand.some(c=>c.id===chosen));
   assert.deepEqual(room.players.flatMap(p=>p.hand.map(c=>c.id)).sort(),before);
 });
-test('selection validates ownership and round and prevents duplicate confirmations', () => {
+test('selection validates ownership, active seat, and stale turn IDs', () => {
   const {game,room,player} = table();
+  room.players.forEach((p,i)=>{p.hand=[0,1,2,3].map(n=>({id:`${i}-${n}`,name:`${i}-${n}`}));});
   assert.throws(()=>game.select(room,player,room.players[1].hand[0].id,1));
   assert.throws(()=>game.select(room,player,player.hand[0].id,0));
-  game.select(room,player,player.hand[0].id,1); game.confirm(room,player,1);
-  assert.throws(()=>game.select(room,player,player.hand[1].id,1)); assert.throws(()=>game.confirm(room,player,1));
+  const passed=player.hand[0].id;
+  game.select(room,player,passed,1); game.confirm(room,player,1);
+  assert.throws(()=>game.select(room,player,player.hand[0].id,2));
+  assert.throws(()=>game.confirm(room,player,1));
+  // The recipient may immediately choose the newly received fifth card.
+  game.select(room,room.players[1],passed,2); assert.equal(room.players[1].selected,passed);
 });
 test('views expose only the requesting player hand and no credentials or submitted names', () => {
   const {game,room,player} = table(8); const view = game.view(room,player);
@@ -76,12 +87,26 @@ test('BOOST rejects invalid hands and normalized winning hands stop the game', (
   game.boost(room,player); assert.equal(room.phase,'won'); assert.equal(room.deadline,null);
   assert.throws(()=>game.boost(room,room.players[1])); assert.throws(()=>game.exchange(room));
 });
-test('exchange auto-detects a winner and resolves simultaneous wins by clockwise seat order', () => {
+test('recipient receives five; passing the extra card wins with exactly four', () => {
   const {game,room} = table();
-  room.players[0].hand = ['A','A','A','B'].map((name,i)=>({id:`a${i}`,name}));
-  room.players[1].hand = ['B','B','B','A'].map((name,i)=>({id:`b${i}`,name}));
-  room.players.forEach(p=>{game.select(room,p,p.hand[3].id,1);game.confirm(room,p,1);});
-  assert.equal(room.phase,'won'); assert.equal(room.winner?.id,room.players[0].id);
+  room.players[0].hand = ['A','X','Y','Z'].map((name,i)=>({id:`a${i}`,name}));
+  room.players[1].hand = ['A','A','A','B'].map((name,i)=>({id:`b${i}`,name}));
+  game.select(room,room.players[0],'a0',1); game.confirm(room,room.players[0],1);
+  assert.equal(room.players[1].hand.length,5); assert.equal(room.phase,'playing');
+  assert.throws(()=>game.boost(room,room.players[1]),/Not quite/);
+  game.select(room,room.players[1],'b3',2); game.confirm(room,room.players[1],2);
+  assert.equal(room.phase,'won'); assert.equal(room.winner?.id,room.players[1].id);
+  assert.equal(room.winner?.cards.length,4); assert.equal(room.deadline,null);
+});
+test('timeout passes from a five-card hand and advances the active seat', () => {
+  const {game,room} = table(3);
+  room.players.forEach((p,i)=>{p.hand=[0,1,2,3].map(n=>({id:`${i}-${n}`,name:`${i}-${n}`}));});
+  game.tick(room.deadline!+1); assert.equal(room.players[1].hand.length,5);
+  const received=room.players[1].receivedCardId!;
+  game.select(room,room.players[1],received,room.round);
+  game.tick(room.deadline!+1);
+  assert.equal(room.activeSeat,2); assert.equal(room.players[1].hand.length,4);
+  assert.equal(room.players[2].receivedCardId,received);
 });
 test('expired disconnected players release seats and an active departure resets the deck', () => {
   const {game,room,player} = table(3); player.socketId=null; player.disconnectedAt=Date.now()-120001;
