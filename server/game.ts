@@ -95,10 +95,8 @@ export class Game {
     sender.hand = sender.hand.filter(c => c.id !== card.id);
     sender.selected = null; sender.receivedCardId = null;
     recipient.hand.push(card); recipient.receivedCardId = card.id; recipient.selected = null;
-    // A five-card recipient must first discard; the sender now holds four.
-    const winner = [sender, recipient].find(p => matches(p.hand));
-    if (winner) this.win(room, winner);
-    else { room.activeSeat = nextSeat; room.round++; room.deadline = Date.now() + room.seconds * 1000; room.cpuActAt = recipient.isCpu ? Date.now() + 1400 : null; }
+    // Passing never claims a win. Humans must explicitly press BOOST.
+    room.activeSeat = nextSeat; room.round++; room.deadline = Date.now() + room.seconds * 1000; room.cpuActAt = recipient.isCpu ? Date.now() + 1400 : null;
   }
   boost(room: Room, player: Player) { requireThat(room.phase === 'playing', 'Wait for an active turn.'); requireThat(matches(player.hand), 'Not quite! You need four matching names. Keep passing.'); this.win(room, player); }
   win(room: Room, player: Player) { room.phase = 'won'; room.deadline = null; room.cpuActAt = null; room.winner = { id: player.id, name: player.name, cards: [...player.hand] }; }
@@ -120,7 +118,12 @@ export class Game {
       if (!this.rooms.has(room.code)) continue;
       if (room.phase === 'playing' && room.cpuActAt && now >= room.cpuActAt) {
         const cpu = room.players[room.activeSeat];
-        if (cpu.isCpu) { cpu.selected = chooseCpuCard(cpu.hand); this.exchange(room); if (!changed.includes(room)) changed.push(room); continue; }
+        if (cpu.isCpu) {
+          if (!matches(cpu.hand)) { cpu.selected = chooseCpuCard(cpu.hand); this.exchange(room); }
+          // The computer makes its own BOOST action, through the same validation.
+          if (matches(cpu.hand)) this.boost(room, cpu);
+          if (!changed.includes(room)) changed.push(room); continue;
+        }
       }
       if (room.deadline && now >= room.deadline) {
         if (room.phase === 'dealing') { room.phase = 'playing'; room.activeSeat = 0; room.round = 1; room.deadline = now + room.seconds * 1000; }

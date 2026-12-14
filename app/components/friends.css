@@ -1,0 +1,14 @@
+.friends-panel{max-width:1120px;margin:24px auto;padding:0 24px;color:var(--ink,#272822)}
+.friends-panel:empty{display:none}
+.friends-card{border:1px solid #d3d0c4;border-radius:16px;background:#faf8f0}
+.friends-summary{padding:20px;font-weight:700}
+.friends-summary span{font-size:13px;font-weight:400;margin-left:12px}
+.friends-page-heading{max-width:1120px;margin:36px auto 0;padding:0 24px}.friends-page-heading h1{font-size:42px;margin:12px 0}.friends-page-heading p{line-height:1.6;margin:12px 0}.friends-page-heading a{display:inline-flex;margin-top:8px}
+.friends-content{padding:0 20px 20px}.friends-content p{font-size:13px;line-height:1.6;margin:12px 0}
+.friends-panel form{display:flex;align-items:end;gap:12px;margin:16px 0}.friends-panel label{display:grid;gap:6px;flex:1;font-size:13px}
+.friends-panel input{min-width:0;width:100%;padding:10px;border:1px solid #aaa99b;border-radius:8px;background:white;color:#272822}
+.friends-panel button{padding:9px 12px;border:1px solid #aaa99b;border-radius:8px;background:#fff;color:#272822;cursor:pointer;font-size:13px}
+.friends-panel button:disabled{opacity:.45;cursor:not-allowed}.friend-code{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.friend-code strong{letter-spacing:1px}
+.friend-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:14px 0;border-top:1px solid #dedbd0}.friend-row>div,.friend-row>strong{flex:1;min-width:120px}.friend-row small{display:block;font-size:12px;margin-top:4px}.friend-row>span{font-size:12px}
+.friend-invitation{padding:16px;background:#e9efdb;border-radius:12px;margin-top:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.friends-message{font-size:14px;margin:12px 0}
+@media(max-width:600px){.friends-panel,.friends-page-heading{padding:0 16px}.friends-summary span{display:block;margin:6px 0 0}.friend-row>div{flex-basis:100%}.friends-panel form{flex-wrap:wrap}.friends-panel label{min-width:160px}}

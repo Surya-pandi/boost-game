@@ -4,14 +4,29 @@ import { Server } from 'socket.io';
 import { Game, GameError, type Room } from './game';
 import { recordWin } from './persistence';
 import type { Reply } from '../shared/types';
+import { Friends } from './friends';
+import { resolve } from 'node:path';
 
-export function createGameServer(origins = ['http://localhost:3000']) {
+export function createGameServer(origins = ['http://localhost:3000'], friendsPath = process.env.FRIENDS_FILE || resolve('data/friends.json')) {
   const game = new Game();
+  const friends = new Friends(friendsPath);
   const http = createServer((req, res) => { res.setHeader('Content-Type', 'application/json'); res.writeHead(req.url === '/health' ? 200 : 404); res.end(JSON.stringify(req.url === '/health' ? { status: 'ok', rooms: game.rooms.size } : { error: 'Not found' })); });
   const io = new Server(http, { cors: { origin: origins }, maxHttpBufferSize: 8192, allowRequest: (req, done) => done(null, !req.headers.origin || origins.includes(req.headers.origin)) });
   const persisted = new Set<string>();
+  const online = (id: string) => [...io.sockets.sockets.values()].filter(s => s.data.friendId === id);
+  const friendRoom = (id: string) => online(id).map(s => game.rooms.get(s.data.code)).find(r => r && r.players.some(p => p.socketId && online(id).some(s => s.id === p.socketId)));
+  const joinable = (room: Room | undefined) => !!room && room.phase === 'lobby' && room.players.filter(p => !p.isCpu).length < room.humanSlots;
+  const publishFriends = () => {
+    for (const s of io.sockets.sockets.values()) if (s.data.friendId) {
+      const me = friends.get(s.data.friendId);
+      const view = JSON.stringify({ id: me.id, name: me.name, requests: me.requests.map(id => { const p = friends.get(id); return { id, name: p.name }; }),
+        friends: me.friends.map(id => { const p = friends.get(id), room = friendRoom(id); return { id, name: p.name, online: online(id).length > 0, joinable: joinable(room), playing: !!room && room.phase !== 'lobby' }; }) });
+      if (s.data.friendsView !== view) { s.data.friendsView = view; s.emit('friends_state', JSON.parse(view)); }
+    }
+  };
   const publish = (room: Room) => {
     for (const p of room.players) if (p.socketId) io.to(p.socketId).emit('room_state', game.view(room, p));
+    publishFriends();
     if (room.phase === 'won' && room.sessionId && !persisted.has(room.sessionId)) { persisted.add(room.sessionId); void recordWin(room).catch(() => console.error('Match history write failed; gameplay remains available.')); }
   };
   io.on('connection', socket => {
@@ -36,6 +51,38 @@ export function createGameServer(origins = ['http://localhost:3000']) {
       publish(result.room); return { ok: true, token: result.player.token, code: result.room.code };
     };
     const requireUnjoined = () => { if (socket.data.code && game.rooms.get(socket.data.code)?.players.some(p => p.socketId === socket.id)) throw new GameError('Leave your current room first.'); };
+    const identity = () => {
+      if (!socket.data.friendId) throw new GameError('Set up your friends list first.');
+      return friends.get(socket.data.friendId);
+    };
+    const requireFriend = (id: unknown) => {
+      const me = identity();
+      if (typeof id !== 'string' || !me.friends.includes(id)) throw new GameError('Accept a friend request first.');
+      return id;
+    };
+    bind('friends_identify', data => {
+      const id = friends.identify(data.token, data.name);
+      if (socket.data.friendId && socket.data.friendId !== id) throw new GameError('Reconnect before changing identity.');
+      socket.data.friendId = id; publishFriends();
+    });
+    bind('friends_name', data => { friends.rename(identity().id, data.name); publishFriends(); });
+    bind('friend_request', data => { friends.request(identity().id, data.code); publishFriends(); });
+    bind('friend_respond', data => { friends.respond(identity().id, data.id, data.accept); publishFriends(); });
+    bind('friend_remove', data => { friends.remove(identity().id, requireFriend(data.id)); publishFriends(); });
+    bind('friend_join', data => {
+      requireUnjoined(); const id = requireFriend(data.id), room = friendRoom(id);
+      if (!joinable(room)) throw new GameError('Your friend no longer has an open table.');
+      return attach(game.join(room!.code, data.name, socket.id));
+    });
+    let lastInvite = 0;
+    bind('friend_invite', data => {
+      const id = requireFriend(data.id), { room } = current();
+      if (!joinable(room)) throw new GameError('Invites need a lobby with an open seat.');
+      if (!online(id).length) throw new GameError('Your friend is offline.');
+      if (Date.now() - lastInvite < 3000) throw new GameError('Wait a few seconds before sending another invite.');
+      lastInvite = Date.now();
+      for (const target of online(id)) target.emit('friend_invitation', { id: identity().id, name: identity().name, expires: Date.now() + 60_000 });
+    });
     bind('create_room', data => { requireUnjoined(); return attach(game.create(data.name, socket.id, data.humanSlots)); });
     bind('join_room', data => { requireUnjoined(); return attach(game.join(data.code, data.name, socket.id)); });
     bind('reconnect_player', data => {
@@ -57,7 +104,7 @@ export function createGameServer(origins = ['http://localhost:3000']) {
     action('confirm_card', (r, p, d) => game.confirm(r, p, d.round));
     action('boost_attempt', (r, p) => game.boost(r, p));
     action('return_lobby', (r, p) => game.reset(r, p));
-    socket.on('disconnect', () => { const room = game.rooms.get(socket.data.code); const p = room?.players.find(p => p.id === socket.data.playerId && p.socketId === socket.id); if (room && p) { p.socketId = null; p.disconnectedAt = Date.now(); publish(room); } });
+    socket.on('disconnect', () => { const room = game.rooms.get(socket.data.code); const p = room?.players.find(p => p.id === socket.data.playerId && p.socketId === socket.id); if (room && p) { p.socketId = null; p.disconnectedAt = Date.now(); publish(room); } publishFriends(); });
   });
   const interval = setInterval(() => { game.tick().forEach(publish); if (persisted.size > 10_000) persisted.clear(); }, 100);
   return { game, io, http, close: () => { clearInterval(interval); return new Promise<void>(resolve => io.close(() => resolve())); } };

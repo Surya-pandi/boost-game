@@ -8,7 +8,13 @@ services:
     numInstances: 1
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
+    disk:
+      name: boost-friends
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
+      - key: FRIENDS_FILE
+        value: /var/data/friends.json
       - key: NODE_ENV
         value: production
       - key: PORT

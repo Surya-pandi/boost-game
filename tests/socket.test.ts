@@ -47,6 +47,8 @@ test('real Socket.IO clients join, keep hands private, reconnect, and play to a 
     assert.equal(views.get(replacement)?.hand.length,3);
     assert.equal((await emit(b,'boost_attempt')).ok,false);
     await emit(b,'select_card',{cardId:'b3',round:2});await emit(b,'confirm_card',{round:2});
+    assert.equal(views.get(b)?.phase,'playing');assert.equal(views.get(b)?.winner,null);
+    assert.ok((await emit(b,'boost_attempt')).ok);
     assert.equal(views.get(b)?.phase,'won');assert.equal(views.get(b)?.winner?.name,'Bea');
     assert.equal((await emit(b,'boost_attempt')).ok,false);
     await emit(replacement,'return_lobby');assert.equal(views.get(replacement)?.hand.length,0);

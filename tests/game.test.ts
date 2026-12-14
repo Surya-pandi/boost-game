@@ -87,7 +87,7 @@ test('BOOST rejects invalid hands and normalized winning hands stop the game', (
   game.boost(room,player); assert.equal(room.phase,'won'); assert.equal(room.deadline,null);
   assert.throws(()=>game.boost(room,room.players[1])); assert.throws(()=>game.exchange(room));
 });
-test('recipient receives five; passing the extra card wins with exactly four', () => {
+test('recipient receives five; passing the extra card requires an explicit BOOST to win', () => {
   const {game,room} = table();
   room.players[0].hand = ['A','X','Y','Z'].map((name,i)=>({id:`a${i}`,name}));
   room.players[1].hand = ['A','A','A','B'].map((name,i)=>({id:`b${i}`,name}));
@@ -95,8 +95,26 @@ test('recipient receives five; passing the extra card wins with exactly four', (
   assert.equal(room.players[1].hand.length,5); assert.equal(room.phase,'playing');
   assert.throws(()=>game.boost(room,room.players[1]),/Not quite/);
   game.select(room,room.players[1],'b3',2); game.confirm(room,room.players[1],2);
+  assert.equal(room.phase,'playing'); assert.equal(game.view(room,room.players[0]).winner,null);
+  game.tick(); assert.equal(room.phase,'playing');
+  game.boost(room,room.players[1]);
   assert.equal(room.phase,'won'); assert.equal(room.winner?.id,room.players[1].id);
   assert.equal(room.winner?.cards.length,4); assert.equal(room.deadline,null);
+});
+
+test('timeout-created matches do not win, and the first valid BOOST claim wins', () => {
+  const {game,room} = table(3);
+  room.players[0].hand = ['A','A','A','A','B'].map((name,i)=>({id:`a${i}`,name}));
+  room.players[1].hand = ['B','B','B'].map((name,i)=>({id:`b${i}`,name}));
+  room.players[2].hand = ['X','Y','Z','W'].map((name,i)=>({id:`c${i}`,name}));
+  game.select(room,room.players[0],'a4',room.round);
+  game.tick(room.deadline!+1);
+  assert.ok(matches(room.players[0].hand)); assert.ok(matches(room.players[1].hand));
+  assert.equal(room.phase,'playing'); assert.equal(game.view(room,room.players[0]).winner,null);
+  // The recipient can claim first; passing order does not award a winner.
+  game.boost(room,room.players[1]);
+  assert.equal(room.winner?.id,room.players[1].id);
+  assert.throws(()=>game.boost(room,room.players[0]));
 });
 test('timeout passes from a five-card hand and advances the active seat', () => {
   const {game,room} = table(3);
