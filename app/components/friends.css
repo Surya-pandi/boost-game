@@ -1,5 +1,6 @@
 .friends-panel{max-width:1120px;margin:24px auto;padding:0 24px;color:var(--ink,#272822)}
 .friends-panel:empty{display:none}
+.friend-request-notification{padding:18px;background:#fff8de;border:1px solid #b99b60;border-radius:14px;box-shadow:0 10px 32px #293a4f26;color:#27394f}.friend-request-notification strong{font-size:14px;line-height:1.5}.friend-request-notification small{display:block;font-size:12px;margin-top:6px}.friend-request-actions{display:flex;gap:8px;margin-top:14px}.friend-request-actions button:first-child{background:#dfead3;border-color:#8ba379}.friend-requests{padding:18px;border:1px solid #b99b60;border-radius:12px;background:#fff8de;margin-bottom:20px}.friend-requests h2{font-size:18px}
 .friends-card{border:1px solid #d3d0c4;border-radius:16px;background:#faf8f0}
 .friends-summary{padding:20px;font-weight:700}
 .friends-summary span{font-size:13px;font-weight:400;margin-left:12px}
@@ -12,3 +13,16 @@
 .friend-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:14px 0;border-top:1px solid #dedbd0}.friend-row>div,.friend-row>strong{flex:1;min-width:120px}.friend-row small{display:block;font-size:12px;margin-top:4px}.friend-row>span{font-size:12px}
 .friend-invitation{padding:16px;background:#e9efdb;border-radius:12px;margin-top:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.friends-message{font-size:14px;margin:12px 0}
 @media(max-width:600px){.friends-panel,.friends-page-heading{padding:0 16px}.friends-summary span{display:block;margin:6px 0 0}.friend-row>div{flex-basis:100%}.friends-panel form{flex-wrap:wrap}.friends-panel label{min-width:160px}}
+
+.my-friends{padding:18px;margin-bottom:22px;border:1px solid #cbd3bd;border-radius:12px;background:#f1f4e8}.my-friends h2,.add-friends-heading{font-size:18px;color:#27394f}.my-friends h2 span{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:20px;background:#dfe7d0;font-size:13px}.friends-content .friends-room-hint{font-weight:600;color:#406b42}.my-friends .friend-row:last-child{padding-bottom:0}.add-friends-heading{margin-top:24px}
+
+.friend-notification-stack{position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:60;width:380px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 32px);overflow-y:auto;display:grid;gap:10px;pointer-events:none;padding:2px 2px 12px}
+.friend-notification-stack:empty{display:none}
+.friend-notification-stack>aside,.friend-notification-stack>.friend-invitation{pointer-events:auto;animation:friend-notification-appear .22s ease-out}
+.friend-notification-stack .friend-invitation{margin:0;border:1px solid #8ba379;box-shadow:0 10px 32px #293a4f26}
+.notification-label{display:block;width:100%;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#805027;margin-bottom:8px}
+.friend-request-actions{flex-wrap:wrap}.friend-request-actions button{min-height:40px}
+@keyframes friend-notification-appear{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.friend-notification-stack>aside,.friend-notification-stack>.friend-invitation{animation:none}}
+
+.friends-panel:has(> .friend-notification-stack:only-child){margin:0;padding:0}

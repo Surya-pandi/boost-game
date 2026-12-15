@@ -13,3 +13,5 @@
 .profile-info>a{display:inline-flex;align-items:center;gap:5px;color:#805027;font-size:11px;text-decoration:underline;text-underline-offset:3px;min-height:24px}.profile-feedback{display:block;font-size:11px;color:#406b42;margin-top:3px}
 @media(max-width:760px){.site-shell .header{gap:12px;padding-block:12px}.site-shell .header nav{margin-left:auto}.site-shell .header .nav-friends{font-size:11px;gap:5px}}
 @media(max-width:600px){.header-actions{flex-basis:100%;gap:10px}.site-shell .header .header-actions nav{flex:1;justify-content:space-between}.site-shell .header .logo-button{margin-left:auto}.profile-name{justify-content:space-between}}
+
+.friend-request-count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:50%;background:#a64e29;color:#fff;font-size:10px;font-weight:700}
